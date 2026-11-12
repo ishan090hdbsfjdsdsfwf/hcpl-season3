@@ -861,12 +861,18 @@ app.get('/api/admin/cricauction-export', requireAdmin, async (req, res) => {
   }
 });
 
+
 app.get('/api/admin/registrations', requireAdmin, async (req, res) => {
   try {
     const search = cleanString(req.query.search, 100);
-   const filter = {
-  paymentStatus: 'paid'
-};
+    const requestedStatus = cleanString(req.query.status, 20).toLowerCase();
+
+    const filter = {};
+
+    if (['paid', 'pending', 'failed'].includes(requestedStatus)) {
+      filter.paymentStatus = requestedStatus;
+    }
+
 
     if (search) {
       const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

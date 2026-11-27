@@ -786,6 +786,7 @@ app.get('/api/admin/summary', requireAdmin, async (_req, res) => {
 
 // Public, read-only image URL used by CricAuction's PHOTO column.
 // Only the player's compressed photo is returned; no registration details are exposed.
+
 app.get('/api/player-photo/:id', async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) {
@@ -796,24 +797,39 @@ app.get('/api/player-photo/:id', async (req, res) => {
       .select('+playerPhoto')
       .lean();
 
-    if (!player?.playerPhoto || !player.playerPhoto.startsWith('data:image/webp;base64,')) {
+    if (!player?.playerPhoto) {
       return res.status(404).end();
     }
 
-    const base64 = player.playerPhoto.slice('data:image/webp;base64,'.length);
-    const image = Buffer.from(base64, 'base64');
+    const photoMatch = /^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$/i.exec(
+      player.playerPhoto
+    );
+
+    if (!photoMatch) {
+      return res.status(404).end();
+    }
+
+    const contentType = photoMatch[1].toLowerCase() === 'jpg'
+      ? 'image/jpeg'
+      : `image/${photoMatch[1].toLowerCase()}`;
+
+    const image = Buffer.from(photoMatch[2], 'base64');
+
     res.set({
-      'Content-Type': 'image/webp',
+      'Content-Type': contentType,
       'Content-Length': String(image.length),
       'Cache-Control': 'public, max-age=86400',
       'X-Content-Type-Options': 'nosniff'
     });
+
     return res.status(200).send(image);
+
   } catch (error) {
     console.error('Player photo endpoint failed:', error.message);
     return res.status(500).end();
   }
 });
+
 
 // Admin-only export data. PUBLIC_API_BASE_URL should be set to the deployed backend's
 // public HTTPS origin (e.g. https://your-api.example.com), without a trailing slash.
@@ -833,7 +849,11 @@ app.get('/api/admin/cricauction-export', requireAdmin, async (req, res) => {
       photoBaseUrl: baseUrl,
       players: players.map((p, index) => {
         const age = Number.isInteger(p.age) ? p.age : (p.dateOfBirth ? Math.max(0, Math.floor((Date.now() - new Date(p.dateOfBirth).getTime()) / 31557600000)) : '');
-        const hasPhoto = typeof p.playerPhoto === 'string' && p.playerPhoto.startsWith('data:image/webp;base64,');
+       
+const hasPhoto =
+  typeof p.playerPhoto === 'string' &&
+  /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(p.playerPhoto);
+
         const isBowler = Boolean(p.fastBowling || p.spinBowling);
         const skill = p.wicketKeeper && !isBowler ? 'Wicket Keeper' : (isBowler && p.battingHand ? 'All Rounder' : (isBowler ? 'Bowler' : (p.battingHand ? 'Batsman' : '')));
         const bowling = [p.fastBowling, p.spinBowling].filter(Boolean).join(' / ');
